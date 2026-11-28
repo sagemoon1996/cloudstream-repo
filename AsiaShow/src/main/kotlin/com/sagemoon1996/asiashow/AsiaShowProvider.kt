@@ -581,6 +581,48 @@ class AsiaShowProvider : MainAPI() {
         val index: Int
     )
 
+    private val altTried = ConcurrentHashMap.newKeySet<String>()
+
+    /** الرابط ما خدمش (غالبًا slug غالط في مسلسل جديد): نبحثو بالعنوان ونجيبو الرابط الصحيح */
+    private suspend fun findAlternativeUrl(url: String): String? {
+        val section = when {
+            url.contains("/series/", true) -> "series"
+            url.contains("/movies/", true) -> "movies"
+            else -> return null
+        }
+        val slug = slugOf(url, section)
+        val query = slug.replace('-', ' ').trim()
+        if (query.length < 3) return null
+
+        val searchUrl = "$mainUrl/?vx=1&action=quick_search" +
+            "&search=${URLEncoder.encode(query, "UTF-8")}" +
+            "&post_types=${URLEncoder.encode(searchPostTypes, "UTF-8")}"
+
+        val response = fetchRetry(searchUrl, mainUrl, ajaxHeaders, attempts = 1) ?: return null
+        val data = (try {
+            JSONObject(response.text).optJSONArray("data")
+        } catch (_: Exception) {
+            null
+        }) ?: return null
+
+        var best: String? = null
+        var bestScore = -1
+        for (i in 0 until data.length()) {
+            val link = data.optJSONObject(i)?.optString("link")?.trim().orEmpty()
+            if (!link.contains("/$section/", true)) continue
+
+            val full = if (link.startsWith("http")) link else "$mainUrl/${link.trimStart('/')}"
+            val candidate = normalizeUrl(full)
+            val score = slug.commonPrefixWith(slugOf(candidate, section)).length
+            if (score > bestScore) {
+                best = candidate
+                bestScore = score
+            }
+        }
+
+        return best?.takeIf { bestScore >= 3 && slugOf(it, section) != slug }
+    }
+
     /** إذا فشل التحميل: نعرض السبب في صفحة العمل نفسها (ما نقدروش نقراو الـlogcat من التلفزة) */
     private suspend fun failureResponse(url: String, reason: String?): LoadResponse {
         val text = reason?.lineSequence()?.firstOrNull()?.trim().orEmpty().ifBlank { "unknown" }
@@ -599,6 +641,14 @@ class AsiaShowProvider : MainAPI() {
         val document = try {
             fetchPage(url).document
         } catch (e: ErrorLoadingException) {
+            if (altTried.add(url)) {
+                try {
+                    val alternative = findAlternativeUrl(url)
+                    if (alternative != null) return load(alternative)
+                } finally {
+                    altTried.remove(url)
+                }
+            }
             return failureResponse(url, e.message)
         }
 
