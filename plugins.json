@@ -40,10 +40,10 @@
         "name": "Aradrama"
     },
     {
-        "fileHash": "sha256-379899bad9e791b720ac2d712f74c05d7833e18119a03014456590d07bef630a",
+        "fileHash": "sha256-112fdf87632ff91aaa370fdd17fee9a8a827c19699b6d4e6479c99b0d805ff4d",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/sagemoon1996/cloudstream-repo",
-        "fileSize": 46177,
+        "fileSize": 47739,
         "status": 1,
         "language": "ar",
         "authors": [
